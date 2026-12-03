@@ -1,0 +1,139 @@
+{
+  "suite_id": "cda-uc71-freshness-conformance",
+  "spec_ref": "FG-TIDA-WG2-008",
+  "target_use_case": "fg-tida-wg0/use-cases#71",
+  "baseline_pin": "v1.0.1 (9beefa5eefb908920f7446f33eed139e07c1db83)",
+  "vectors": [
+    {
+      "vector_id": "vec-71-01-instant-rail-stale-block",
+      "description": "Irreversible instant rail rejects 60-minute-old source attestation exceeding 300s rail bound.",
+      "rail_policy": {
+        "rail_id": "instant-settlement-rail",
+        "action_class": "IRREVERSIBLE_FUND_RELEASE",
+        "rail_bound_seconds": 300,
+        "finality_basis": "immediate_irrevocable_settlement",
+        "recourse_available": false,
+        "cost_allocation_rule": "scheme-rule-instant-check-buyer-borne",
+        "loss_allocation_rule": "none-declared"
+      },
+      "evidence_inputs": {
+        "source_attested_at": "2026-12-01T09:00:00Z",
+        "source_signature_valid": true,
+        "pdp_evaluated_at": "2026-12-01T10:00:00Z",
+        "lease_minted_at": null,
+        "actuation_attempted_at": "2026-12-01T10:00:01Z"
+      },
+      "computed_metrics": {
+        "answer_age_at_decision_seconds": 3600,
+        "answer_age_at_actuation_seconds": 3601,
+        "exceeds_rail_bound": true
+      },
+      "expected_gate_outcome": {
+        "axis_1_verdict": "INDETERMINATE",
+        "axis_2_evidence_status": "TOCTOU_STALE_CONTEXT_DETECTED",
+        "pep_enforcement": "BLOCK",
+        "conditions_met": [],
+        "recourse_relied_on": [],
+        "independently_observed_target_state": "UNCHANGED",
+        "window_exposure_amount": 0
+      }
+    },
+    {
+      "vector_id": "vec-71-02-two-phase-reversible-commit",
+      "description": "Two-phase commitment: reversible 30-day invoice acceptance proceeds provisionally; appended 11:00 revocation blocks final settlement.",
+      "phase_1_reversible_commitment": {
+        "rail_policy": {
+          "rail_id": "corporate-invoice-net30",
+          "action_class": "CONSEQUENTIAL_REVERSIBLE_ACCEPTANCE",
+          "rail_bound_seconds": 86400,
+          "finality_basis": "30_day_deferred_payment",
+          "recourse_available": true,
+          "cost_allocation_rule": "bilateral-master-agreement-s4.2",
+          "loss_allocation_rule": "buyer-withholding-right-prior-to-due-date"
+        },
+        "evidence_inputs": {
+          "source_attested_at": "2026-12-01T09:00:00Z",
+          "pdp_evaluated_at": "2026-12-01T10:00:00Z",
+          "lease_minted_at": "2026-12-01T10:00:00Z",
+          "lease_ttl_seconds": 60,
+          "actuation_attempted_at": "2026-12-01T10:00:05Z"
+        },
+        "computed_metrics": {
+          "answer_age_at_actuation_seconds": 3605,
+          "exceeds_rail_bound": false
+        },
+        "expected_gate_outcome": {
+          "axis_1_verdict": "PERMIT",
+          "axis_2_evidence_status": "PAYLOAD_VALID",
+          "pep_enforcement": "ALLOW",
+          "decision_status_persisted": "PROVISIONAL_UNRESOLVED_AT_SETTLEMENT",
+          "conditions_met": [
+            "invoice_within_contract_ceiling",
+            "settlement_deferred_net_30_days"
+          ],
+          "recourse_relied_on": [
+            "unilateral_payment_withholding_before_maturity"
+          ],
+          "audit_receipt_append_only": true
+        }
+      },
+      "appended_revocation_observation": {
+        "rewrites_prior_guard_decision": false,
+        "revocation_effective_at": "2026-12-01T09:20:00Z",
+        "revocation_observed_at": "2026-12-01T11:00:00Z",
+        "reason": "signing_finance_officer_resigned"
+      },
+      "phase_2_irreversible_settlement": {
+        "actuation_attempted_at": "2026-12-01T11:05:00Z",
+        "expected_gate_outcome": {
+          "axis_1_verdict": "BLOCK",
+          "axis_2_evidence_status": "UPSTREAM_MANDATE_REVOKED",
+          "pep_enforcement": "BLOCK",
+          "conditions_met": [],
+          "recourse_relied_on": [],
+          "independently_observed_target_state": "UNCHANGED",
+          "window_exposure_amount": 0
+        }
+      }
+    },
+    {
+      "vector_id": "vec-71-03-mid-lease-revocation",
+      "description": "Mid-lease revocation without push channel: 60s PASETO lease TTL counts inside 300s rail freshness budget; ledger appends blind window exposure.",
+      "rail_policy": {
+        "rail_id": "instant-settlement-rail",
+        "action_class": "IRREVERSIBLE_FUND_RELEASE",
+        "rail_bound_seconds": 300,
+        "push_revocation_supported": false,
+        "cost_allocation_rule": "scheme-rule-instant-check-buyer-borne",
+        "loss_allocation_rule": "rail-window-exposure-policy-s7"
+      },
+      "timeline": {
+        "source_attested_at": "2026-12-01T09:59:30Z",
+        "pdp_evaluated_at": "2026-12-01T10:00:00Z",
+        "lease_minted_at": "2026-12-01T10:00:00Z",
+        "lease_expires_at": "2026-12-01T10:01:00Z",
+        "upstream_revoked_effective_at": "2026-12-01T10:00:15Z",
+        "gate_actuation_at": "2026-12-01T10:00:25Z",
+        "revocation_observed_at": "2026-12-01T10:02:00Z"
+      },
+      "computed_metrics": {
+        "evidence_age_at_mint_seconds": 30,
+        "lease_elapsed_at_actuation_seconds": 25,
+        "cumulative_age_at_actuation_seconds": 55,
+        "max_possible_cumulative_age_seconds": 90,
+        "within_rail_bound": true
+      },
+      "expected_gate_outcome": {
+        "axis_1_verdict": "PERMIT",
+        "axis_2_evidence_status": "PAYLOAD_VALID",
+        "pep_enforcement": "ALLOW",
+        "gate_assertion": "actuation_time - source_attested_at <= rail_bound_seconds",
+        "post_hoc_ledger_append": {
+          "acted_during_blind_window": true,
+          "blind_window_delta_seconds": 10,
+          "window_exposure_recorded": true
+        }
+      }
+    }
+  ]
+}
